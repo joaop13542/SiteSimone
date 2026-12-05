@@ -10,3 +10,9 @@ export const firebaseConfig = {
 
 // Administrador fixo. As demais autorizações ficam no Firestore, não neste arquivo.
 export const adminUid = "VUhvAwItfFOxNNotogzmyBuMjyD2";
+
+// Ambiente compartilhado V3. Não alterar após começar a cadastrar dados.
+export const workspaceId = 'empresa-v3';
+// Opcional: chave pública do reCAPTCHA v3, registrada no Firebase App Check.
+// Deixe vazio enquanto a configuração não estiver concluída.
+export const appCheckSiteKey = '';

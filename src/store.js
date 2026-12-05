@@ -1,4 +1,4 @@
-import {firebaseConfig,adminUid,workspaceId,appCheckSiteKey} from '../firebase-config.js?v=3.3';
+import {firebaseConfig,adminUid,workspaceId,appCheckSiteKey} from '../firebase-config.js?v=3.4';
 import {collections,empty} from './domain.js';
 const version='10.14.1';
 export const configured=!!(firebaseConfig.apiKey&&firebaseConfig.projectId&&firebaseConfig.authDomain);
@@ -7,7 +7,7 @@ export const isAdmin=u=>!!u&&u.uid===delegatedUid;
 export async function connect(onAuth){
   const [app,a,f]=await Promise.all(['app','auth','firestore'].map(x=>import(`https://www.gstatic.com/firebasejs/${version}/firebase-${x}.js`)));
   const instance=app.getApps().length?app.getApp():app.initializeApp(firebaseConfig);
-  if(appCheckSiteKey){const ac=await import(`https://www.gstatic.com/firebasejs/${version}/firebase-app-check.js`);ac.initializeAppCheck(instance,{provider:new ac.ReCaptchaV3Provider(appCheckSiteKey),isTokenAutoRefreshEnabled:true});}
+  if(appCheckSiteKey){const ac=await import(`https://www.gstatic.com/firebasejs/${version}/firebase-app-check.js`);ac.initializeAppCheck(instance,{provider:new ac.ReCaptchaEnterpriseProvider(appCheckSiteKey),isTokenAutoRefreshEnabled:true});}
   const auth=a.getAuth(instance),fire=f.initializeFirestore(instance,{localCache:f.memoryLocalCache()});
   await a.setPersistence(auth,a.browserSessionPersistence);
   let revision=0,observedRevision=0,commitInFlight=false,revisionListener=null,epoch=0,stopAccess,stopAuth,allowedUid=null,closed=false,lastState='';

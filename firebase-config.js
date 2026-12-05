@@ -13,6 +13,5 @@ export const adminUid = "VUhvAwItfFOxNNotogzmyBuMjyD2";
 
 // Ambiente compartilhado V3. Não alterar após começar a cadastrar dados.
 export const workspaceId = 'empresa-v3';
-// Opcional: chave pública do reCAPTCHA v3, registrada no Firebase App Check.
-// Deixe vazio enquanto a configuração não estiver concluída.
-export const appCheckSiteKey = '';
+// Chave pública do reCAPTCHA Enterprise (Fraud Defense), registrada no Firebase App Check.
+export const appCheckSiteKey = '6LfXKEAuAAAAAIu8m2sEMuXpvQpe2xy72FPAnEzp';

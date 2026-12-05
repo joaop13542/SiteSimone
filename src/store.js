@@ -1,6 +1,49 @@
-import {firebaseConfig,authorizedUid} from '../firebase-config.js';
+import {firebaseConfig,adminUid} from '../firebase-config.js';
 import {collections,empty} from './domain.js';
 const version='10.14.1';
 export const configured=!!(firebaseConfig.apiKey&&firebaseConfig.projectId&&firebaseConfig.authDomain);
-export async function connect(onAuth){const [app,a,f]=await Promise.all(['app','auth','firestore'].map(x=>import(`https://www.gstatic.com/firebasejs/${version}/firebase-${x}.js`)));const instance=app.initializeApp(firebaseConfig),auth=a.getAuth(instance),fire=f.getFirestore(instance);await a.setPersistence(auth,a.browserSessionPersistence);let deniedMessage=''; a.onAuthStateChanged(auth,async user=>{if(user&&(!authorizedUid||user.uid!==authorizedUid)){deniedMessage=!authorizedUid?'Conta Google registrada. O administrador precisa autorizar seu UID no Firebase antes de liberar o sistema.':'Conta sem autorização.';try{await a.signOut(auth);}catch(err){console.error(err);}onAuth(null,deniedMessage);return;}if(!user){onAuth(null,deniedMessage);return;}deniedMessage='';onAuth(user);});const root=()=>`workspaces/${auth.currentUser.uid}`,meta=()=>f.doc(fire,root(),'meta','state');let revision=0;async function load(){for(let i=0;i<4;i++){const before=await f.getDocFromServer(meta());const v=before.data()?.revision||0;const pairs=await Promise.all(collections.map(async k=>[k,(await f.getDocsFromServer(f.collection(fire,root(),k))).docs.map(x=>({...x.data(),id:x.id}))]));const after=await f.getDocFromServer(meta());if(v===(after.data()?.revision||0)){revision=v;return Object.fromEntries(pairs);}}throw Error('Dados alterados em outra sessão. Tente novamente.');}async function commit(prev,next){const expected=revision;const changes=[];for(const k of collections){const old=new Map(prev[k].map(x=>[x.id,x]));for(const x of next[k]){if(JSON.stringify(old.get(x.id))!==JSON.stringify(x))changes.push([k,x]);old.delete(x.id);}if(old.size)throw Error('Exclusão definitiva não permitida.');}if(changes.length>490)throw Error('Operação excede o limite seguro de uma transação. Divida o backup.');if(!changes.length)return;await f.runTransaction(fire,async tx=>{const m=await tx.get(meta());if((m.data()?.revision||0)!==expected)throw Error('Outra sessão modificou os dados. Atualize a página antes de tentar novamente.');for(const [k,x] of changes)tx.set(f.doc(fire,root(),k,x.id),x);tx.set(meta(),{revision:expected+1});});revision=expected+1;}return {load,commit,googleLogin:()=>{deniedMessage='';const provider=new a.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});return a.signInWithPopup(auth,provider);},login:(e,p)=>a.signInWithEmailAndPassword(auth,e,p),logout:()=>a.signOut(auth),reset:e=>a.sendPasswordResetEmail(auth,e),watch:cb=>f.onSnapshot(meta(),s=>{if(!s.metadata.hasPendingWrites&&(s.data()?.revision||0)>revision)cb();},err=>console.warn(err))};}
+export const isAdmin=u=>!!u&&u.uid===adminUid;
+export async function connect(onAuth){
+  const [app,a,f]=await Promise.all(['app','auth','firestore'].map(x=>import(`https://www.gstatic.com/firebasejs/${version}/firebase-${x}.js`)));
+  const instance=app.getApps().length?app.getApp():app.initializeApp(firebaseConfig),auth=a.getAuth(instance),fire=f.getFirestore(instance);
+  await a.setPersistence(auth,a.browserSessionPersistence);
+  let revision=0,epoch=0,stopAccess,stopAuth,allowedUid=null,closed=false,lastState='';
+  const accessRef=uid=>f.doc(fire,'accessRequests',uid);
+  const notify=(u,state,msg='')=>{const key=`${u?.uid||''}|${state}|${msg}`;if(closed||key===lastState)return;lastState=key;allowedUid=state==='approved'?u.uid:null;onAuth(state==='approved'?u:null,msg,{state,account:u});};
+  stopAuth=a.onAuthStateChanged(auth,async u=>{
+    const ticket=++epoch;stopAccess?.();stopAccess=null;allowedUid=null;lastState='';revision=0;
+    if(!u){notify(null,'signedout');return;}
+    const current=()=>!closed&&ticket===epoch&&auth.currentUser?.uid===u.uid;
+    try{
+      const token=await u.getIdTokenResult();if(!current())return;
+      if(token.signInProvider!=='google.com'||!u.emailVerified){notify(u,'error','Entre com uma conta Google verificada.');return;}
+      if(isAdmin(u)){notify(u,'approved');return;}
+      const ref=accessRef(u.uid);
+      await f.runTransaction(fire,async tx=>{const doc=await tx.get(ref);if(!doc.exists())tx.set(ref,{uid:u.uid,email:u.email,name:(u.displayName||'').slice(0,200),status:'pending',requestedAt:f.serverTimestamp(),updatedAt:f.serverTimestamp()});});
+      if(!current())return;
+      stopAccess=f.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+        if(!current()||snap.metadata.hasPendingWrites)return;
+        if(snap.metadata.fromCache){if(allowedUid===u.uid)return;notify(u,'checking','Aguardando confirmação da conexão com o servidor.');return;}
+        const state=snap.data()?.status;
+        if(state==='approved')notify(u,'approved');
+        else if(state==='pending')notify(u,'pending','Sua solicitação foi enviada. O administrador precisa liberar seu acesso.');
+        else if(state==='rejected')notify(u,'rejected','Sua solicitação não foi aprovada. Entre em contato com o administrador.');
+        else if(state==='blocked')notify(u,'blocked','Seu acesso foi bloqueado. Entre em contato com o administrador.');
+        else notify(u,'error','Não foi possível verificar sua autorização. Atualize a página.');
+      },err=>{if(current())notify(u,'error','Não foi possível verificar sua autorização: '+err.message);});
+    }catch(err){if(current())notify(u,'error','Não foi possível verificar sua autorização: '+err.message);}
+  });
+  const uid=()=>{const id=auth.currentUser?.uid;if(!id||allowedUid!==id)throw Error('Acesso não autorizado.');return id;};
+  const root=id=>`workspaces/${id}`,meta=id=>f.doc(fire,root(id),'meta','state');
+  const ensure=id=>{if(uid()!==id)throw Error('A sessão mudou.');};
+  async function load(){const id=uid();for(let i=0;i<4;i++){const before=await f.getDocFromServer(meta(id));const v=before.data()?.revision||0;const pairs=await Promise.all(collections.map(async k=>[k,(await f.getDocsFromServer(f.collection(fire,root(id),k))).docs.map(x=>({...x.data(),id:x.id}))]));const after=await f.getDocFromServer(meta(id));ensure(id);if(v===(after.data()?.revision||0)){revision=v;return Object.fromEntries(pairs);}}throw Error('Dados alterados em outra sessão. Tente novamente.');}
+  async function commit(prev,next){const id=uid(),expected=revision,changes=[];for(const k of collections){const old=new Map(prev[k].map(x=>[x.id,x]));for(const x of next[k]){if(JSON.stringify(old.get(x.id))!==JSON.stringify(x))changes.push([k,x]);old.delete(x.id);}if(old.size)throw Error('Exclusão definitiva não permitida.');}if(changes.length>490)throw Error('Operação excede o limite seguro de uma transação. Divida o backup.');if(!changes.length)return;await f.runTransaction(fire,async tx=>{ensure(id);const m=await tx.get(meta(id));if((m.data()?.revision||0)!==expected)throw Error('Outra sessão modificou os dados. Atualize a página antes de tentar novamente.');for(const [k,x] of changes)tx.set(f.doc(fire,root(id),k,x.id),x);tx.set(meta(id),{revision:expected+1});});ensure(id);revision=expected+1;}
+  function requireAdmin(){uid();if(!isAdmin(auth.currentUser))throw Error('Apenas o administrador pode gerenciar acessos.');}
+  return {load,commit,googleLogin:()=>{const provider=new a.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});return a.signInWithPopup(auth,provider);},login:(e,p)=>a.signInWithEmailAndPassword(auth,e,p),logout:()=>a.signOut(auth),reset:e=>a.sendPasswordResetEmail(auth,e),
+    watch:cb=>{const id=uid();return f.onSnapshot(meta(id),s=>{if(allowedUid===id&&!s.metadata.hasPendingWrites&&(s.data()?.revision||0)>revision)cb();},err=>console.warn(err));},
+    watchRequests:(cb,onError)=>{requireAdmin();return f.onSnapshot(f.collection(fire,'accessRequests'),{includeMetadataChanges:true},snap=>{if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites)cb(snap.docs.map(x=>({...x.data(),uid:x.id})));},onError);},
+    setAccess:async(id,status)=>{requireAdmin();if(id===adminUid||!['approved','rejected','blocked'].includes(status))throw Error('Operação inválida.');await f.runTransaction(fire,async tx=>{const ref=accessRef(id),doc=await tx.get(ref);if(!doc.exists())throw Error('Solicitação inexistente.');if(doc.data().status!==status)tx.update(ref,{status,updatedAt:f.serverTimestamp()});});},
+    disconnect:()=>{closed=true;epoch++;allowedUid=null;stopAccess?.();stopAuth?.();}
+  };
+}
 export function demoStore(){let data=empty();return {load:async()=>structuredClone(data),commit:async(_,n)=>{data=structuredClone(n);},logout:async()=>{},watch:()=>()=>{}};}

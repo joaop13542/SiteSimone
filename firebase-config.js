@@ -8,5 +8,5 @@ export const firebaseConfig = {
   "appId": "1:1011358444219:web:7859d5ee78b681650ed79e"
 };
 
-// Preencha somente após identificar a conta autorizada no Firebase Authentication.
-export const authorizedUid = "";
+// Administrador fixo. As demais autorizações ficam no Firestore, não neste arquivo.
+export const adminUid = "VUhvAwItfFOxNNotogzmyBuMjyD2";

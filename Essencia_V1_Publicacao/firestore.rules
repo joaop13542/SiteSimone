@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid && uid == 'SUBSTITUA_PELO_UID_AUTORIZADO';
+    }
+    function record(id) { return request.resource.data.id == id; }
+    function nonneg(x) { return x is int && x >= 0 && x <= 1000000000000; }
+    function nameValid() { return request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 300; }
+    function validCatalog(id) { return record(id) && nameValid() && request.resource.data.active is bool; }
+    function validQuote(id) {
+      let q = request.resource.data;
+      return record(id) && q.seq is int && q.seq > 0 && q.number is string && q.client is map && q.client.id is string && q.items is list && q.items.size() > 0 && q.items.size() <= 200 && q.status in ['Rascunho','Pendente','Aprovado','Recusado','Cancelado'] && nonneg(q.cost) && nonneg(q.total) && nonneg(q.subtotal) && nonneg(q.discount) && nonneg(q.freight) && nonneg(q.freightCost) && nonneg(q.expense) && q.discount <= q.subtotal && q.total == q.subtotal - q.discount + q.freight && q.commission == q.subtotal - q.cost && q.net == q.total - q.cost - q.freightCost - q.expense;
+    }
+    function validOrder(id) {
+      let o = request.resource.data;
+      return record(id) && o.seq is int && o.seq > 0 && o.quoteId is string && o.supplierId is string && id == o.quoteId + '_' + o.supplierId && o.items is list && o.items.size() > 0 && o.items.size() <= 200 && nonneg(o.cost) && o.status in ['Aguardando envio à fábrica','Enviado à fábrica','Em preparação','Recebido','Concluído','Cancelado'];
+    }
+    function validMovement(id) {
+      let m = request.resource.data;
+      return record(id) && nonneg(m.amount) && m.amount > 0 && m.date is string && m.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && m.type in ['Recebimento do cliente','Pagamento à fábrica','Frete pago','Despesa','Receita adicional','Estorno de recebimento','Estorno de pagamento'] && m.quoteId is string && m.orderId is string;
+    }
+    match /workspaces/{uid}/meta/state {
+      allow read: if owner(uid);
+      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['revision']) && request.resource.data.revision == 1;
+      allow update: if owner(uid) && request.resource.data.keys().hasOnly(['revision']) && request.resource.data.revision == resource.data.revision + 1;
+    }
+    match /workspaces/{uid}/{collection}/{id} {
+      allow read: if owner(uid) && collection in ['clients','products','categories','suppliers','quotes','orders','movements','activity','settings'];
+      allow create, update: if owner(uid) && collection in ['clients','categories','suppliers'] && validCatalog(id);
+      allow create, update: if owner(uid) && collection == 'products' && validCatalog(id) && nonneg(request.resource.data.cost) && (request.resource.data.sale == null || nonneg(request.resource.data.sale));
+      allow create: if owner(uid) && collection == 'quotes' && validQuote(id);
+      allow update: if owner(uid) && collection == 'quotes' && validQuote(id) && request.resource.data.seq == resource.data.seq && request.resource.data.number == resource.data.number && (resource.data.status != 'Aprovado' || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reason','decisionAt','updated'])) && (resource.data.status != 'Cancelado' || request.resource.data == resource.data);
+      allow create: if owner(uid) && collection == 'orders' && validOrder(id) && getAfter(/databases/$(database)/documents/workspaces/$(uid)/quotes/$(request.resource.data.quoteId)).data.status in ['Aprovado','Cancelado'];
+      allow update: if owner(uid) && collection == 'orders' && validOrder(id) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','note','expected','updated','statusAt','statusDates']) && (resource.data.status != 'Cancelado' || request.resource.data.status == 'Cancelado');
+      allow create: if owner(uid) && collection == 'movements' && validMovement(id);
+      allow create: if owner(uid) && collection == 'activity' && record(id) && request.resource.data.kind is string && request.resource.data.at is string;
+      allow create, update: if owner(uid) && collection == 'settings' && id == 'main' && record(id) && nameValid() && request.resource.data.logo is string && request.resource.data.logo.size() <= 210000;
+    }
+  }
+}

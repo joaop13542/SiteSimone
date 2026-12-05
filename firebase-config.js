@@ -8,7 +8,7 @@ export const firebaseConfig = {
   "appId": "1:1011358444219:web:7859d5ee78b681650ed79e"
 };
 
-// Administrador fixo. As demais autorizações ficam no Firestore, não neste arquivo.
+// UID inicial: pode criar sua autorização administrativa apenas uma vez. Depois, todas as permissões vêm do Firestore.
 export const adminUid = "VUhvAwItfFOxNNotogzmyBuMjyD2";
 
 // Ambiente compartilhado V3. Não alterar após começar a cadastrar dados.

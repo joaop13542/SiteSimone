@@ -1,7 +1,12 @@
-// Preencha com a configuração do aplicativo Web no Firebase Console.
-// Estes identificadores são públicos; nunca coloque chaves de conta de serviço aqui.
+// Configuração pública do aplicativo Web Firebase.
 export const firebaseConfig = {
-  apiKey: "", authDomain: "", projectId: "", appId: ""
+  "apiKey": "AIzaSyBRPugWW8wo92Y1YaP7zwZyahnQMKhSTZY",
+  "authDomain": "sitesimone-5ea80.firebaseapp.com",
+  "projectId": "sitesimone-5ea80",
+  "storageBucket": "sitesimone-5ea80.firebasestorage.app",
+  "messagingSenderId": "1011358444219",
+  "appId": "1:1011358444219:web:7859d5ee78b681650ed79e"
 };
-// Mesmo UID configurado em firestore.rules. O frontend NÃO é a barreira de segurança.
+
+// Preencha somente após identificar a conta autorizada no Firebase Authentication.
 export const authorizedUid = "";

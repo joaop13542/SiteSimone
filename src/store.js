@@ -1,7 +1,7 @@
 import {firebaseConfig,adminUid,workspaceId,appCheckSiteKey} from '../firebase-config.js?v=3.4';
-import {collections,empty} from './domain.js?v=3.8';
-import {planChanges,writeRevision} from './transaction.js?v=3.8';
-import {signInGoogle,signInSession} from './auth-session.js?v=3.8';
+import {collections,empty} from './domain.js?v=3.9';
+import {planChanges,writeRevision} from './transaction.js?v=3.9';
+import {signInGoogle,signInSession} from './auth-session.js?v=3.9';
 const version='10.14.1';
 export const configured=!!(firebaseConfig.apiKey&&firebaseConfig.projectId&&firebaseConfig.authDomain);
 let delegatedUid=null;

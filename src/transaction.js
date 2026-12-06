@@ -1,4 +1,4 @@
-import {sameRecord} from './backup-recovery.js?v=3.8';
+import {sameRecord} from './backup-recovery.js?v=3.9';
 export function planChanges(collections,prev,next){
  const changes=[];
  for(const k of collections){const old=new Map(prev[k].map(x=>[x.id,x])),seen=new Set();

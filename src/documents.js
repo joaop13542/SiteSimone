@@ -1,4 +1,4 @@
-import {money,dateLabel,sum} from './domain.js?v=3.7';
+import {money,dateLabel,sum} from './domain.js?v=3.8';
 const enc=new TextEncoder();const bytes=s=>Uint8Array.from([...s].map(c=>c.charCodeAt(0)&255));
 export function download(data,name,type){const blob=data instanceof Blob?data:new Blob([data],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);}
 const cp={'€':128,'‚':130,'ƒ':131,'„':132,'…':133,'†':134,'‡':135,'ˆ':136,'‰':137,'Š':138,'‹':139,'Œ':140,'Ž':142,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'˜':152,'™':153,'š':154,'›':155,'œ':156,'ž':158,'Ÿ':159};

@@ -1,5 +1,6 @@
 import {firebaseConfig,adminUid,workspaceId,appCheckSiteKey} from '../firebase-config.js?v=3.4';
-import {collections,empty} from './domain.js';
+import {collections,empty} from './domain.js?v=3.7';
+import {planChanges,writeRevision} from './transaction.js?v=3.7';
 const version='10.14.1';
 export const configured=!!(firebaseConfig.apiKey&&firebaseConfig.projectId&&firebaseConfig.authDomain);
 let delegatedUid=null;
@@ -14,7 +15,7 @@ export async function connect(onAuth){
   const accessRef=uid=>f.doc(fire,'accessRequestsV3',uid);
   const notify=(u,state,msg='',role='member')=>{const key=`${u?.uid||''}|${state}|${msg}|${role}`;if(closed||key===lastState)return;lastState=key;allowedUid=state==='approved'?u.uid:null;delegatedUid=state==='approved'&&role==='manager'?u.uid:null;onAuth(state==='approved'?u:null,msg,{state,account:u,role});};
   stopAuth=a.onAuthStateChanged(auth,async u=>{
-    const ticket=++epoch;stopAccess?.();stopAccess=null;allowedUid=null;delegatedUid=null;lastState='';revision=0;observedRevision=0;revisionListener=null;
+    const ticket=++epoch;stopAccess?.();stopAccess=null;allowedUid=null;delegatedUid=null;lastState='';revision=0;observedRevision=0;commitInFlight=false;revisionListener=null;
     if(!u){notify(null,'signedout');return;}
     const current=()=>!closed&&ticket===epoch&&auth.currentUser?.uid===u.uid;
     try{
@@ -37,10 +38,10 @@ export async function connect(onAuth){
   });
   const uid=()=>{const id=auth.currentUser?.uid;if(!id||allowedUid!==id)throw Error('Acesso não autorizado.');return id;};
   const root=()=>`workspaces/${workspaceId}`,meta=()=>f.doc(fire,root(),'meta','state');
-  const ensure=id=>{if(uid()!==id)throw Error('A sessão mudou.');};
+  const ensure=(id,ticket=epoch)=>{if(epoch!==ticket||uid()!==id)throw Error('A sessão mudou.');};
   const revisions=new WeakMap();
-  async function load(){const id=uid();for(let i=0;i<4;i++){const before=await f.getDocFromServer(meta(id));const v=before.data()?.revision||0;const pairs=await Promise.all(collections.map(async k=>[k,(await f.getDocsFromServer(f.collection(fire,root(id),k))).docs.map(x=>({...x.data(),id:x.id}))]));const after=await f.getDocFromServer(meta(id));ensure(id);if(v===(after.data()?.revision||0)){revision=v;const data=Object.fromEntries(pairs);revisions.set(data,v);return data;}}throw Error('Dados alterados em outra sessão. Tente novamente.');}
-  async function commit(prev,next){const id=uid(),expected=revisions.get(prev),changes=[];if(expected===undefined)throw Error('Sessão ou versão dos dados inválida. Atualize a página.');for(const k of collections){const old=new Map(prev[k].map(x=>[x.id,x]));for(const x of next[k]){if(JSON.stringify(old.get(x.id))!==JSON.stringify(x))changes.push([k,x,!old.has(x.id)]);old.delete(x.id);}if(old.size)throw Error('Exclusão definitiva não permitida.');}if(changes.length>490)throw Error('Operação excede o limite seguro de uma transação. Divida o backup.');if(!changes.length){revisions.set(next,expected);return;}commitInFlight=true;try{await f.runTransaction(fire,async tx=>{ensure(id);const m=await tx.get(meta(id));if((m.data()?.revision||0)!==expected)throw Error('Outra sessão modificou os dados. Atualize a página antes de tentar novamente.');for(const [k,x,isNew] of changes){if(isNew&&(await tx.get(f.doc(fire,root(id),k,x.id))).exists())throw Error('Um registro novo já existe no banco. Recarregue a página para evitar sobrescrita.');}for(const [k,x] of changes)tx.set(f.doc(fire,root(id),k,x.id),x);tx.set(meta(id),{revision:expected+1});});ensure(id);revision=expected+1;revisions.set(next,revision);}finally{commitInFlight=false;if(observedRevision>revision)revisionListener?.();}}
+  async function load(){const id=uid(),ticket=epoch;for(let i=0;i<4;i++){const before=await f.getDocFromServer(meta(id));const v=before.data()?.revision||0;const pairs=await Promise.all(collections.map(async k=>[k,(await f.getDocsFromServer(f.collection(fire,root(id),k))).docs.map(x=>({...x.data(),id:x.id}))]));const after=await f.getDocFromServer(meta(id));ensure(id,ticket);if(v===(after.data()?.revision||0)){revision=v;const data=Object.fromEntries(pairs);revisions.set(data,v);return data;}}throw Error('Dados alterados em outra sessão. Tente novamente.');}
+  async function commit(prev,next){const id=uid(),ticket=epoch,expected=revisions.get(prev);if(expected===undefined)throw Error('Sessão ou versão dos dados inválida. Atualize a página.');const changes=planChanges(collections,prev,next);if(!changes.length){revisions.set(next,expected);return;}commitInFlight=true;try{await f.runTransaction(fire,tx=>writeRevision(tx,{meta:meta(id),record:(k,x)=>f.doc(fire,root(id),k,x),expected,changes,ensure:()=>ensure(id,ticket)}));ensure(id,ticket);revision=expected+1;revisions.set(next,revision);}finally{if(ticket===epoch){commitInFlight=false;if(observedRevision>revision)revisionListener?.();}}}
   function requireAdmin(){uid();if(!isAdmin(auth.currentUser))throw Error('Apenas o administrador pode gerenciar acessos.');}
   return {load,commit,googleLogin:()=>{const provider=new a.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});return a.signInWithPopup(auth,provider);},login:(e,p)=>a.signInWithEmailAndPassword(auth,e,p),logout:()=>a.signOut(auth),reset:e=>a.sendPasswordResetEmail(auth,e),
     watch:(cb,onError)=>{const id=uid();const notifyRevision=()=>{if(allowedUid===id&&!commitInFlight&&observedRevision>revision)cb();};revisionListener=notifyRevision;const stop=f.onSnapshot(meta(id),{includeMetadataChanges:true},s=>{if(allowedUid===id&&!s.metadata.hasPendingWrites&&!s.metadata.fromCache){observedRevision=Math.max(observedRevision,s.data()?.revision||0);notifyRevision();}},onError);return ()=>{stop();if(revisionListener===notifyRevision)revisionListener=null;};},

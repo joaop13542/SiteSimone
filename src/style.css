@@ -2,3 +2,6 @@
 
 /* Gerenciamento de acessos */
 .access-status{display:inline-block;border-radius:999px;padding:5px 9px;font-size:11px;font-weight:650;white-space:nowrap;background:#edf0ed;color:#4e6158}.access-status.pending{background:#fbf1da;color:#85631c}.access-status.approved{background:#e3f2e8;color:#246246}.access-status.rejected,.access-status.blocked{background:#fbe8e6;color:#963d3d}
+/* V3.7: prevent narrow layouts from overflowing; keep tables independently scrollable. */
+.panel,.two>*,.quote-layout>*,.field,.pagehead>*,.toolbar>*{min-width:0}.tablewrap{max-width:100%;overscroll-behavior-x:contain}.field input,.field select,.field textarea{max-width:100%}.notice,.sub,.mini,.dialoghead h2{overflow-wrap:anywhere}.dialoghead{gap:12px}dialog{max-width:calc(100vw - 20px);max-height:90dvh}.formfoot{flex-wrap:wrap}.smallform>*{min-width:0}
+@media(max-width:480px){.grid,.filtergrid,.smallform{grid-template-columns:minmax(0,1fr)}.toolbar{flex-wrap:wrap}.toolbar input,.toolbar select{flex-basis:100%;width:100%;max-width:100%}.topbar{padding:0 10px}.content{padding:18px 10px 36px}.panel{padding:12px}.pagehead .actions{max-width:100%}dialog{padding:15px}.quote-layout .actions select{min-width:0;max-width:100%}.totalrow>*{min-width:0;overflow-wrap:anywhere}.btn{white-space:normal}.formfoot .btn{flex:1 1 auto}}

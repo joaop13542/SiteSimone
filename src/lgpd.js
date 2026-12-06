@@ -1,4 +1,4 @@
-import {audit, now} from './domain.js';
+import {audit, now} from './domain.js?v=3.7';
 export const kinds={policy:'LGPD: política publicada',accept:'LGPD: ciência dos termos',request:'LGPD: solicitação registrada',incident:'LGPD: incidente registrado',review:'LGPD: revisão registrada',minimize:'LGPD: cadastro minimizado'};
 export const rights=['Acesso e confirmação','Correção','Eliminação / anonimização / bloqueio','Informações sobre compartilhamento','Portabilidade','Revogação ou oposição','Outro direito'];
 export const stages=['Aberto','Em análise','Concluído','Indeferido com justificativa'];
